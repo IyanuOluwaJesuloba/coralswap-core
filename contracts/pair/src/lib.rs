@@ -17,6 +17,14 @@ mod storage;
 #[cfg(test)]
 mod test;
 
+// Integration test for the limit-order fill lifecycle lives in
+// `tests/limit_order_integration.rs` and exercises the LimitOrder contract,
+// Router, Factory, and Pair together: a user places an order, market price is
+// moved via swaps, a keeper calls `fill_order`, and the test verifies the exact
+// token balances of the User, Keeper, and LimitOrder contract afterwards. It
+// also covers failure modes such as a keeper attempting to fill before the
+// target price is met.
+
 use dynamic_fee::{compute_fee_bps, DEFAULT_STALE_LEDGER_THRESHOLD};
 use errors::PairError;
 use events::PairEvents;
@@ -978,6 +986,17 @@ impl Pair {
             min_fee_bps: fee_state.min_fee_bps,
             max_fee_bps: fee_state.max_fee_bps,
         })
+    }
+
+    /// Returns the remaining ledger sequences before this pair's instance
+    /// storage expires (issue #214).
+    ///
+    /// Queries the Soroban host's instance-storage TTL directly, so the value
+    /// reflects the actual rent expiry of this contract's state rather than a
+    /// cached copy. Returns `0` when instance storage has not been written to
+    /// yet (e.g. before `initialize`) or when the host does not report a TTL.
+    pub fn get_ttl(env: Env) -> u32 {
+        env.storage().instance().ttl().unwrap_or(0)
     }
 
     /// Returns the cumulative protocol fee collected by this pair as
